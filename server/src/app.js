@@ -1,0 +1,50 @@
+const express = require("express");
+const cors = require("cors");
+require("dotenv").config();
+
+const pool = require("./config/db");
+
+const {
+    notFound,
+    errorHandler
+} = require("./middleware/errorMiddleware");
+
+const app = express();
+
+// Middleware
+app.use(cors({
+    origin: process.env.CLIENT_URL
+}));
+
+app.use(express.json({ limit: "100kb" }));
+
+// Root route
+app.get("/", (req, res) => {
+    res.status(200).json({
+        message: "Welcome to Sweety API"
+    });
+});
+
+// Health check route
+app.get("/api/health", async (req, res) => {
+    try {
+        await pool.query("SELECT 1");
+
+        res.status(200).json({
+            status: "ok",
+            message: "Sweety API is running",
+            database: "connected"
+        });
+    } catch (error) {
+        res.status(503).json({
+            status: "error",
+            message: "Database is unavailable"
+        });
+    }
+});
+
+// Error handling middleware
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;
