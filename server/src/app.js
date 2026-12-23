@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const authRoutes = require("./routes/authRoutes");
+const readingRoutes = require("./routes/readingRoutes");
 require("dotenv").config();
 
 const pool = require("./config/db");
@@ -45,6 +46,10 @@ app.get("/api/health", async (req, res) => {
 });
 // Authnetication routes
 app.use("/api/auth", authRoutes);
+
+//Reading routes
+
+app.use("/api/readings", readingRoutes);
 
 // Error handling middleware
 app.use(notFound);
