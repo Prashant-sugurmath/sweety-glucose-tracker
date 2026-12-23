@@ -7,6 +7,14 @@ const PORT = process.env.PORT || 5000;
 
 async function startServer() {
     try {
+            if (
+        !process.env.JWT_SECRET ||
+        process.env.JWT_SECRET.length < 32
+    ) {
+        throw new Error(
+            "JWT_SECRET must contain at least 32 characters."
+        );
+    }
         await pool.query("SELECT 1");
 
         console.log("PostgreSQL connected successfully");
