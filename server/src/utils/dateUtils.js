@@ -29,8 +29,50 @@ function isValidDate(date) {
         parsedDate.toISOString().slice(0, 10) === date
     );
 }
+function getDailyRange(date) {
+    return {
+        startDate: date,
+        endDate: date
+    };
+}
+
+function getMonthToDateRange(date) {
+    return {
+        startDate: `${date.slice(0, 7)}-01`,
+        endDate: date
+    };
+}
+
+function getPreviousMonthRange(date) {
+    const selectedDate = new Date(`${date}T00:00:00Z`);
+
+    // Move to the first day of the selected month
+    selectedDate.setUTCDate(1);
+
+    // Move back one day to the previous month's last day
+    selectedDate.setUTCDate(0);
+
+    const endDate = selectedDate
+        .toISOString()
+        .slice(0, 10);
+
+    // Move to the first day of the previous month
+    selectedDate.setUTCDate(1);
+
+    const startDate = selectedDate
+        .toISOString()
+        .slice(0, 10);
+
+    return {
+        startDate,
+        endDate
+    };
+}
 
 module.exports = {
     getTodayDate,
-    isValidDate
+    isValidDate,
+    getDailyRange,
+    getMonthToDateRange,
+    getPreviousMonthRange
 };
