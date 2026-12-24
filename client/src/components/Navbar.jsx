@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+import ThemeToggle from "./ThemeToggle";
 
 function Navbar() {
     const { user, logout } = useAuth();
@@ -20,7 +21,6 @@ function Navbar() {
 
     const handleLogout = () => {
         logout();
-
         navigate("/login", { replace: true });
     };
 
@@ -28,6 +28,7 @@ function Navbar() {
         <header className="navbar">
             <div className="navbar-inner">
 
+                {/* Brand */}
                 <NavLink
                     to="/dashboard"
                     className="navbar-brand"
@@ -36,6 +37,7 @@ function Navbar() {
                     <span>Sweety</span>
                 </NavLink>
 
+                {/* Navigation links */}
                 <nav className="nav-links">
                     <NavLink to="/dashboard">
                         <LayoutDashboard size={18} />
@@ -53,7 +55,11 @@ function Navbar() {
                     </NavLink>
                 </nav>
 
+                {/* User controls */}
                 <div className="nav-user">
+
+                    <ThemeToggle />
+
                     <div className="user-avatar">
                         {user?.name?.charAt(0).toUpperCase() || "U"}
                     </div>
@@ -63,12 +69,14 @@ function Navbar() {
                     </span>
 
                     <button
+                        type="button"
                         className="btn btn-secondary"
                         onClick={handleLogout}
                     >
                         <LogOut size={17} />
                         Logout
                     </button>
+
                 </div>
             </div>
         </header>

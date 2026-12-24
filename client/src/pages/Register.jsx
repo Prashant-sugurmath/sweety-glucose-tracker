@@ -7,7 +7,7 @@ import {
 } from "react-router-dom";
 
 import { Droplet, UserPlus } from "lucide-react";
-
+import ThemeToggle from "../components/ThemeToggle";
 import { useAuth } from "../context/AuthContext";
 
 function Register() {
@@ -89,8 +89,13 @@ function Register() {
     }
 
     return (
-        <main className="auth-page">
-            <div className="auth-wrapper">
+       <main className="auth-page">
+
+    <div className="auth-theme-toggle">
+        <ThemeToggle />
+    </div>
+
+    <div className="auth-wrapper">
 
                 <div className="auth-brand">
                     <div className="brand-icon">

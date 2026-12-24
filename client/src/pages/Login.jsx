@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+import ThemeToggle from "../components/ThemeToggle";
 
 function Login() {
     const navigate = useNavigate();
@@ -74,9 +75,13 @@ function Login() {
     }
 
     return (
-        <main className="auth-page">
-            <div className="auth-wrapper">
+       <main className="auth-page">
 
+    <div className="auth-theme-toggle">
+        <ThemeToggle />
+    </div>
+
+    <div className="auth-wrapper">
                 <div className="auth-brand">
                     <div className="brand-icon">
                         <Droplet size={32} />
