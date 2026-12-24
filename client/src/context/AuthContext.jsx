@@ -30,7 +30,7 @@ export function AuthProvider({ children }) {
                 const data = await getCurrentUser();
 
                 setUser(data.user ?? data);
-            } catch (error) {
+            } catch  {
                 localStorage.removeItem("token");
                 setUser(null);
             } finally {
@@ -86,7 +86,7 @@ export function AuthProvider({ children }) {
         </AuthContext.Provider>
     );
 }
-
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
     const context = useContext(AuthContext);
 

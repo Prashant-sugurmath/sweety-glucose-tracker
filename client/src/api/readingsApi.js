@@ -1,26 +1,27 @@
 import api from "./axios";
 
-export const getReadings = async (date) => {
+export const getReadings = async (date, signal) => {
     const response = await api.get("/readings", {
-        params: date ? { date } : {}
+        params: { date },
+        signal
     });
 
     return response.data;
 };
 
-export const createReading = async (readingData) => {
+export const createReading = async (reading) => {
     const response = await api.post(
         "/readings",
-        readingData
+        reading
     );
 
     return response.data;
 };
 
-export const updateReading = async (id, readingData) => {
+export const updateReading = async (id, reading) => {
     const response = await api.put(
         `/readings/${id}`,
-        readingData
+        reading
     );
 
     return response.data;
