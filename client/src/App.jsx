@@ -1,37 +1,72 @@
-import { Droplet } from "lucide-react";
+import {
+    Routes,
+    Route,
+    Navigate
+} from "react-router-dom";
+
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Dashboard from "./pages/Dashboard";
+import Readings from "./pages/Readings";
+import Reports from "./pages/Reports";
+import NotFound from "./pages/NotFound";
+
+import ProtectedRoute from "./components/ProtectedRoute";
+import Layout from "./components/Layout";
+import Loader from "./components/Loader";
+
+import { useAuth } from "./context/AuthContext";
 
 function App() {
+    const { loading } = useAuth();
+
+    if (loading) {
+        return <Loader message="Loading Sweety..." />;
+    }
+
     return (
-        <main className="container">
-            <div className="card">
-                <Droplet
-                    size={40}
-                    color="var(--primary)"
-                />
+        <Routes>
+            <Route
+                path="/"
+                element={<Navigate to="/dashboard" replace />}
+            />
 
-                <h1>Sweety</h1>
+            <Route
+                path="/login"
+                element={<Login />}
+            />
 
-                <p>
-                    Your personal blood glucose tracker.
-                </p>
+            <Route
+                path="/register"
+                element={<Register />}
+            />
 
-                <p
-                    style={{
-                        marginTop: "16px",
-                        color: "var(--text-secondary)"
-                    }}
-                >
-                    Frontend setup completed successfully.
-                </p>
+            <Route element={<ProtectedRoute />}>
+                <Route element={<Layout />}>
 
-                <button
-                    className="btn btn-primary"
-                    style={{ marginTop: "20px" }}
-                >
-                    Get Started
-                </button>
-            </div>
-        </main>
+                    <Route
+                        path="/dashboard"
+                        element={<Dashboard />}
+                    />
+
+                    <Route
+                        path="/readings"
+                        element={<Readings />}
+                    />
+
+                    <Route
+                        path="/reports"
+                        element={<Reports />}
+                    />
+
+                </Route>
+            </Route>
+
+            <Route
+                path="*"
+                element={<NotFound />}
+            />
+        </Routes>
     );
 }
 
