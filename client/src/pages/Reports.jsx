@@ -21,6 +21,7 @@ import {
 
 import ReportStats from "../components/ReportStats";
 import DailyReportTable from "../components/DailyReportTable";
+import GlucoseChart from "../components/GlucoseChart";
 
 const REPORT_TYPES = [
     {
@@ -35,7 +36,7 @@ const REPORT_TYPES = [
     },
     {
         value: "monthly",
-        label: "Monthly",
+        label: "Previous-month",
         icon: Calendar
     }
 ];
@@ -254,6 +255,12 @@ function Reports() {
                                 ` – ${formatDisplayDate(range.end)}`
                             }
                         </p>
+                          {reportType === "monthly" && (
+            <p className="muted-text">
+                Shows the complete calendar month
+                preceding the selected date.
+            </p>
+        )}
                     </div>
                 </div>
 
@@ -310,23 +317,31 @@ function Reports() {
                             </p>
                         </article>
                     ) : reportType === "daily" ? (
-                        <DailyReportTable
-                            readings={report.readings || []}
-                        />
-                    ) : (
-                        <article className="card report-details-card">
-                            <h2>Report summary</h2>
+    <DailyReportTable
+        readings={report.readings || []}
+    />
+) : (
+    <>
+        <GlucoseChart
+            readings={report.readings || []}
+            startDate={range.start}
+            endDate={range.end}
+        />
 
-                            <p className="muted-text">
-                                You recorded {report.count} glucose
-                                measurements during this period.
-                                Your average glucose reading was{" "}
-                                {Number(report.average).toFixed(1)}
-                                {" "}mg/dl.
-                            </p>
-                        </article>
-                    )}
-                </>
+        <article className="card report-details-card">
+            <h2>Report summary</h2>
+
+            <p className="muted-text">
+                You recorded {report.count} glucose
+                measurements during this period.
+                Your average glucose reading was{" "}
+                {Number(report.average).toFixed(1)}
+                {" "}mg/dl.
+            </p>
+        </article>
+    </>
+)}
+                </> 
             )}
 
         </section>
