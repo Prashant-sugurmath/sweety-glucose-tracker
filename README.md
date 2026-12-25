@@ -863,4 +863,544 @@ Illustrative response:
 | 201 | Resource created |
 | 400 | Invalid request or validation failure |
 | 401 | Missing or invalid authentication |
-| 404 | Requested
+| 404 | Requested resource not found |
+| 409 | Resource conflict, where applicable |
+| 500 | Internal server error |
+
+---
+
+## Pagination
+
+Sweety implements server-side pagination using PostgreSQL `LIMIT` and `OFFSET`, allowing users to efficiently browse historical glucose readings without loading the entire dataset.
+
+### Query Parameters
+
+| Parameter | Description |
+|---|---|
+| `page` | Requested page number |
+| `limit` | Number of readings per page |
+| `date` | Optional calendar date filter |
+
+Example:
+
+```http
+GET /api/readings?page=2&limit=10
+Authorization: Bearer YOUR_JWT_TOKEN
+```
+
+The frontend supports page navigation, configurable page sizes, date filtering and pagination metadata.
+
+All queries are restricted to the authenticated user's records.
+
+---
+
+## Report Calculation Rules
+
+For a selected date of 15 October 2026:
+
+| Report | Start Date | End Date |
+|---|---|---|
+| Daily | 15 October 2026 | 15 October 2026 |
+| Month-to-date | 1 October 2026 | 15 October 2026 |
+| Previous month | 1 September 2026 | 30 September 2026 |
+
+Each report provides:
+
+- Highest glucose measurement.
+- Lowest glucose measurement.
+- Average glucose rounded to one decimal place.
+- Total reading count.
+- Individual glucose measurements for the selected period.
+
+PostgreSQL window functions calculate aggregate statistics and retrieve individual readings in a single query.
+
+When no readings are available, the application displays a friendly empty state instead of misleading zero values.
+
+Interactive charts represent each daily time slot as a separate series. Missing measurements are treated as missing values rather than zero.
+
+---
+
+## Database Design
+
+The application uses two primary PostgreSQL tables.
+
+### Users
+
+| Column | Description |
+|---|---|
+| `id` | Unique user identifier |
+| `name` | User's name |
+| `email` | User's email address |
+| `password_hash` | Securely hashed password |
+
+### Readings
+
+| Column | Description |
+|---|---|
+| `id` | Unique reading identifier |
+| `user_id` | Foreign key referencing the user |
+| `reading_date` | Date of the measurement |
+| `time_slot` | Predefined daily measurement slot |
+| `glucose_value` | Glucose measurement in mg/dl |
+| `created_at` | Record creation timestamp |
+| `updated_at` | Last modification timestamp |
+
+### Entity Relationship
+
+```text
+USERS
+  |
+  | One-to-many
+  |
+READINGS
+```
+
+A composite unique constraint on the following columns prevents duplicate daily measurements:
+
+```text
+(user_id, reading_date, time_slot)
+```
+
+Supported time-slot identifiers:
+
+- `morning`
+- `after_breakfast`
+- `after_lunch`
+- `after_dinner`
+
+The combination of predefined slots and uniqueness constraints ensures that a user can store a maximum of four valid readings per day.
+
+The complete database schema is available in `server/database/schema.sql`.
+
+---
+
+## Demo Data Seeding
+
+The application includes a reusable database seed script.
+
+### Manual Setup
+
+From the server directory:
+
+```bash
+npm run seed
+```
+
+### Docker Setup
+
+From the project root:
+
+```bash
+docker compose exec -e NODE_ENV=development server npm run seed
+```
+
+### Seed Script Features
+
+- Creates a demonstration user.
+- Securely hashes the demonstration password.
+- Generates synthetic glucose measurements for the previous two complete calendar months and the current month through today.
+- Generates four daily measurement slots.
+- Uses database transactions.
+- Prevents duplicate records.
+- Supports repeated execution.
+- Blocks accidental execution in production environments.
+
+### Demo Credentials
+
+| Field | Value |
+|---|---|
+| Email | `demo@sweety.example` |
+| Password | `Sweety@123` |
+
+All seeded glucose readings are synthetic and do not represent real patient data.
+
+---
+
+## Testing
+
+### Backend Automated Tests
+
+The backend uses Jest and Supertest for automated unit and integration testing.
+
+The test suite covers authentication, glucose reading operations, validation, report generation and date utilities.
+
+### Step 1 — Create a Dedicated Test Database
+
+Connect to PostgreSQL and create a separate database:
+
+```sql
+CREATE DATABASE sweety_test_db;
+```
+
+From the server directory, initialize the database schema:
+
+```bash
+psql -U postgres -d sweety_test_db -f database/schema.sql
+```
+
+Alternatively, execute `server/database/schema.sql` against the test database using pgAdmin.
+
+### Step 2 — Configure the Test Environment
+
+Create a file named `.env.test` inside the `server` directory.
+
+```env
+NODE_ENV=test
+PORT=5000
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=your_postgresql_password
+DB_NAME=sweety_test_db
+JWT_SECRET=local_test_secret_not_for_production
+JWT_EXPIRES_IN=1d
+CLIENT_URL=http://localhost:5173
+APP_TIMEZONE=Asia/Kolkata
+```
+
+Replace the database password with your local PostgreSQL password.
+
+**Important:** Always use a dedicated test database. Automated test cleanup operations may delete existing records from the configured database.
+
+Never run automated tests against a production or main application database.
+
+### Step 3 — Run the Tests
+
+From the server directory:
+
+```bash
+npm ci
+npm test
+```
+
+### Generate Test Coverage
+
+```bash
+npm run test:coverage
+```
+
+### Run Tests in Watch Mode
+
+```bash
+npm run test:watch
+```
+
+### Latest Independent Verification Results
+
+The submitted GitHub commit was independently cloned and tested against a fresh PostgreSQL 16 database on 25 December 2026.
+
+| Verification | Result |
+|---|---|
+| Backend dependency installation | Passed |
+| Frontend dependency installation | Passed |
+| PostgreSQL database initialization | Passed |
+| Demo database seeding | Passed |
+| Synthetic readings generated | 344 |
+| Backend test suites | 2/2 passed |
+| Backend automated tests | 28/28 passed |
+| Backend test success rate | 100% |
+| Backend statement coverage | 71.38% |
+| Frontend ESLint | Passed |
+| Frontend production build | Passed |
+| Demo account authentication | Passed |
+| Glucose readings API | Passed |
+| Daily report API | Passed |
+| Month-to-date report API | Passed |
+| Previous month report API | Passed |
+| Frontend HTTP availability | HTTP 200 |
+
+The independent verification confirms that the application can be installed and executed from a fresh clone of the submitted repository.
+
+Docker execution and interactive browser testing were not independently verified during this test run. Docker image builds and container startup were verified separately during local development.
+
+### Frontend Code Quality
+
+From the client directory:
+
+```bash
+npm ci
+npm run lint
+```
+
+### Frontend Production Build
+
+```bash
+npm run build
+```
+
+The compiled application is generated in `client/dist/`.
+
+### Backend Development Commands
+
+| Command | Description |
+|---|---|
+| `npm start` | Start the backend |
+| `npm run dev` | Start the development server |
+| `npm run db:check` | Verify database connectivity |
+| `npm run seed` | Generate demo data |
+| `npm test` | Run automated tests |
+| `npm run test:coverage` | Generate test coverage |
+| `npm run test:watch` | Run tests in watch mode |
+
+---
+
+## Manual Testing Guide
+
+Reviewers can use the following scenarios to evaluate the application.
+
+| Test Scenario | Expected Behaviour |
+|---|---|
+| Register a new account | Account is created successfully |
+| Log in with valid credentials | Dashboard is displayed |
+| Log in with invalid credentials | Authentication error is displayed |
+| Add a valid glucose reading | Reading is saved |
+| Enter a glucose value below 40 | Validation prevents submission |
+| Enter a glucose value above 600 | Validation prevents submission |
+| Enter a decimal glucose value | Validation prevents submission |
+| Add a duplicate daily slot | Duplicate reading is rejected |
+| Select a future date | Reading is rejected |
+| Edit an existing reading | Updated value is displayed |
+| Delete an existing reading | Reading is removed |
+| Browse historical readings | Pagination controls are available |
+| Generate a daily report | Selected day's statistics are displayed |
+| Generate a month-to-date report | Statistics cover the first day through the selected date |
+| Generate a previous month report | Statistics cover the preceding calendar month |
+| Select a period without readings | Friendly empty state is displayed |
+| Switch application theme | Light or dark theme is applied |
+| Access another user's reading | Unauthorized access is prevented |
+
+---
+
+## Security Considerations
+
+- Passwords are securely hashed using bcrypt.
+- Protected API endpoints require JWT authentication.
+- Users can only access and modify their own glucose readings.
+- PostgreSQL queries use parameterized SQL to reduce SQL injection risks.
+- Backend validation enforces business rules.
+- Database constraints maintain data integrity.
+- JWT expiration is configurable.
+- Sensitive credentials are managed through environment variables.
+- Actual environment files are excluded from version control.
+- Environment secrets are excluded from Docker images.
+- The backend Docker container runs as a non-root user.
+- Demo database seeding is blocked in production environments.
+
+The application is intended for technical evaluation and local demonstration. Additional security measures would be necessary before deploying it as a real-world healthcare application.
+
+---
+
+## Screenshots
+
+### Authentication
+
+| Login | Registration |
+|---|---|
+| ![Login](docs/screenshots/01-login.png) | ![Registration](docs/screenshots/02-register.png) |
+
+### Dashboard — Light Mode
+
+![Dashboard Light Mode](docs/screenshots/03-dashboard-light.png)
+
+### Dashboard — Dark Mode
+
+![Dashboard Dark Mode](docs/screenshots/04-dashboard-dark.png)
+
+### Glucose Reading Management
+
+Create, view, update and delete daily glucose measurements.
+
+![Glucose Readings](docs/screenshots/05-glucose-readings.png)
+
+### Server-Side Pagination
+
+Browse historical glucose measurements using pagination and date filters.
+
+![Pagination](docs/screenshots/06-pagination.png)
+
+### Daily Report
+
+![Daily Report](docs/screenshots/07-daily-report.png)
+
+### Month-to-Date Report
+
+![Month-to-Date Report](docs/screenshots/08-month-to-date-report.png)
+
+### Previous Calendar Month Report
+
+![Previous Month Report](docs/screenshots/09-monthly-report.png)
+
+### Empty States and Validation
+
+| Empty State | Input Validation |
+|---|---|
+| ![Empty State](docs/screenshots/10-empty-state.png) | ![Input Validation](docs/screenshots/11-validation.png) |
+
+### Docker Deployment
+
+React, Express and PostgreSQL running through Docker Compose.
+
+![Docker Deployment](docs/screenshots/13-docker.png)
+
+---
+
+## Troubleshooting
+
+### Docker Desktop Is Unable to Start
+
+Ensure Docker Desktop is running. On Windows, verify that hardware virtualization and WSL 2 are enabled.
+
+Check the Docker engine:
+
+```bash
+docker info
+```
+
+### Docker Containers Are Not Running
+
+```bash
+docker compose ps
+docker compose logs
+```
+
+For backend-specific errors:
+
+```bash
+docker compose logs server
+```
+
+### Port Already in Use
+
+The application uses ports 5000 and 5173.
+
+Stop any existing development servers or Docker containers using these ports before starting another instance.
+
+```bash
+docker compose down
+```
+
+### Database Connection Failed
+
+Verify that PostgreSQL is running and that the database name, username and password are correct.
+
+From the server directory:
+
+```bash
+npm run db:check
+```
+
+### Database Tables Are Missing
+
+For manual installation, execute `server/database/schema.sql` against the configured database.
+
+Docker initializes the database schema automatically when the PostgreSQL volume is created for the first time.
+
+Existing Docker volumes are not automatically reinitialized when the schema changes.
+
+### Demo Login Is Not Working
+
+Ensure that the seed script has been executed against the correct database.
+
+Manual installation:
+
+```bash
+cd server
+npm run seed
+```
+
+Docker installation:
+
+```bash
+docker compose exec -e NODE_ENV=development server npm run seed
+```
+
+Docker and manual installations use separate databases.
+
+### Changes Are Not Reflected in Docker
+
+Rebuild the application images:
+
+```bash
+docker compose up --build -d
+```
+
+### Reports Display No Readings
+
+Select a date containing glucose measurements or execute the demo seed script.
+
+Remember that the previous month report displays the complete calendar month preceding the selected date.
+
+---
+
+## Notes and Assumptions
+
+- All glucose measurements are recorded in mg/dl.
+- Glucose values must be integers between 40 and 600, inclusive.
+- Each user can record one measurement per predefined time slot per calendar day.
+- A maximum of four readings is permitted per user per day.
+- Future glucose reading dates are not permitted.
+- The application uses Asia/Kolkata as its default timezone.
+- Daily reports represent the selected calendar date.
+- Month-to-date reports cover the first day of the selected month through the selected date, inclusive.
+- Monthly reports represent the complete calendar month preceding the selected date.
+- Average glucose measurements are rounded to one decimal place.
+- Missing glucose measurements are not interpreted as zero.
+- Historical readings are paginated to avoid unnecessarily large API responses.
+- The current implementation focuses on individual user accounts.
+- Demo glucose measurements are randomly generated and do not represent real patient data.
+- Docker and manual installations maintain separate database environments.
+- The application is a glucose tracking tool and does not provide medical diagnoses, clinical decision support or treatment recommendations.
+
+---
+
+## Future Improvements
+
+### Testing
+
+- Automated frontend tests using Vitest and React Testing Library.
+- Additional pagination integration tests.
+- Increased controller and middleware test coverage.
+- End-to-end browser testing.
+
+### Performance and Scalability
+
+- Redis-based report caching.
+- Cache invalidation after reading creation, modification or deletion.
+- BullMQ background job processing.
+- Database optimization for larger datasets.
+
+### Additional Features
+
+- Doctor and patient role-based access control.
+- Authorized patient-to-doctor data sharing.
+- Scheduled glucose recording reminders.
+- CSV and PDF report exports.
+- Configurable user timezone preferences.
+
+### Production Readiness
+
+- HTTPS configuration.
+- API rate limiting.
+- Continuous integration and deployment.
+- Centralized logging.
+- Database backup and recovery.
+- Application monitoring.
+- Advanced session management.
+
+These improvements are planned extensions and are not represented as completed functionality in the current submission.
+
+---
+
+## Author
+
+**Prashant Sugurmath**
+
+Computer Science Engineering — Artificial Intelligence & Machine Learning
+
+GitHub: https://github.com/Prashant-sugurmath
+
+Project Repository: https://github.com/Prashant-sugurmath/sweety-glucose-tracker
+
+---
+
+Developed as part of the **Kenpath Junior Full Stack Developer — JavaScript & AI Technical Assignment**.
