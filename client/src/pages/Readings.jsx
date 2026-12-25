@@ -8,6 +8,7 @@ import {
 
 import ReadingForm from "../components/ReadingForm";
 import ReadingsTable from "../components/ReadingsTable";
+import Pagination from "../components/Pagination";
 
 import {
     getReadings,
@@ -47,49 +48,119 @@ function Readings() {
         ? dateParam
         : getTodayDate();
 
+    // Reading states
     const [readings, setReadings] = useState([]);
+    const [dailyReadings, setDailyReadings] = useState([]);
+
     const [editingReading, setEditingReading] =
         useState(null);
 
+    // Loading states
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
+    // Message states
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
+
+    // Pagination states
+    const [page, setPage] = useState(1);
+    const [limit, setLimit] = useState(10);
+    const [pagination, setPagination] = useState(null);
+
+    // Date filter
+    const [showAllDates, setShowAllDates] =
+        useState(false);
 
     const [refreshKey, setRefreshKey] = useState(0);
 
     const busy = loading || saving || deleting;
 
+    // Fetch readings
     useEffect(() => {
         const controller = new AbortController();
 
         const fetchReadings = async () => {
+            let redirectingPage = false;
+
             try {
                 setLoading(true);
                 setError("");
                 setReadings([]);
+                setDailyReadings([]);
+                setPagination(null);
                 setEditingReading(null);
 
+                // Fetch paginated readings for the table.
                 const data = await getReadings(
-                    selectedDate,
-                    controller.signal
+                    showAllDates ? undefined : selectedDate,
+                    controller.signal,
+                    page,
+                    limit
                 );
 
-                if (!controller.signal.aborted) {
-                    const items = Array.isArray(data)
-                        ? data
-                        : data.readings;
+                if (controller.signal.aborted) return;
 
-                    if (!Array.isArray(items)) {
+                const items = Array.isArray(data)
+                    ? data
+                    : data.readings;
+
+                if (!Array.isArray(items)) {
+                    throw new Error(
+                        "Unexpected readings response."
+                    );
+                }
+
+                // Handle deletion of the final record
+                // on the current page.
+                if (
+                    data.pagination &&
+                    page > Math.max(
+                        1,
+                        data.pagination.totalPages
+                    )
+                ) {
+                    redirectingPage = true;
+
+                    setPage(
+                        Math.max(
+                            1,
+                            data.pagination.totalPages
+                        )
+                    );
+
+                    return;
+                }
+
+                let dailyItems = items;
+
+                // Fetch the selected day's readings
+                // separately when viewing all dates.
+                if (showAllDates) {
+                    const dailyData = await getReadings(
+                        selectedDate,
+                        controller.signal,
+                        1,
+                        10
+                    );
+
+                    dailyItems = Array.isArray(dailyData)
+                        ? dailyData
+                        : dailyData.readings;
+
+                    if (!Array.isArray(dailyItems)) {
                         throw new Error(
-                            "Unexpected readings response."
+                            "Unexpected daily readings response."
                         );
                     }
-
-                    setReadings(items);
                 }
+
+                if (controller.signal.aborted) return;
+
+                setReadings(items);
+                setDailyReadings(dailyItems);
+                setPagination(data.pagination ?? null);
 
             } catch (err) {
                 if (controller.signal.aborted) return;
@@ -100,7 +171,10 @@ function Readings() {
                 );
 
             } finally {
-                if (!controller.signal.aborted) {
+                if (
+                    !controller.signal.aborted &&
+                    !redirectingPage
+                ) {
                     setLoading(false);
                 }
             }
@@ -110,11 +184,20 @@ function Readings() {
 
         return () => controller.abort();
 
-    }, [selectedDate, refreshKey]);
+    }, [
+        selectedDate,
+        refreshKey,
+        page,
+        limit,
+        showAllDates
+    ]);
 
+    // Change selected date
     const handleDateChange = (date) => {
         if (!isValidDate(date)) {
-            setError("Please select a valid date that is not in the future.");
+            setError(
+                "Please select a valid date that is not in the future."
+            );
             return;
         }
 
@@ -122,9 +205,44 @@ function Readings() {
         setError("");
         setEditingReading(null);
 
+        setPage(1);
+        setShowAllDates(false);
+
         setSearchParams({ date });
     };
 
+    // Change pagination page
+    const handlePageChange = (newPage) => {
+        if (
+            !pagination ||
+            newPage < 1 ||
+            newPage > pagination.totalPages
+        ) {
+            return;
+        }
+
+        setEditingReading(null);
+        setPage(newPage);
+    };
+
+    // Change records per page
+    const handleLimitChange = (newLimit) => {
+        setEditingReading(null);
+        setLimit(newLimit);
+        setPage(1);
+    };
+
+    // Switch between all dates and selected date
+    const handleFilterChange = (allDates) => {
+        setSuccess("");
+        setError("");
+        setEditingReading(null);
+
+        setShowAllDates(allDates);
+        setPage(1);
+    };
+
+    // Create or update reading
     const handleSave = async (readingData) => {
         setSaving(true);
         setSuccess("");
@@ -146,6 +264,8 @@ function Readings() {
                 setSuccess(
                     "Reading added successfully."
                 );
+
+                setPage(1);
             }
 
             setEditingReading(null);
@@ -159,10 +279,26 @@ function Readings() {
         }
     };
 
+    // Edit existing reading
     const handleEdit = (reading) => {
-        setEditingReading(reading);
         setSuccess("");
         setError("");
+
+        // When editing from All Dates, switch to the
+        // reading's actual date so the form receives
+        // the correct daily readings.
+        if (
+            showAllDates ||
+            reading.reading_date !== selectedDate
+        ) {
+            handleDateChange(reading.reading_date);
+
+            // The user can select Edit again after
+            // the selected day's readings are loaded.
+            return;
+        }
+
+        setEditingReading(reading);
 
         document
             .getElementById("reading-form-section")
@@ -172,9 +308,14 @@ function Readings() {
             });
     };
 
+    // Delete reading
     const handleDelete = async (reading) => {
         const confirmed = window.confirm(
-            `Delete your ${getSlotLabel(reading.time_slot)} reading? This action cannot be undone.`
+            `Delete your ${getSlotLabel(
+                reading.time_slot
+            )} reading from ${formatDisplayDate(
+                reading.reading_date
+            )}? This action cannot be undone.`
         );
 
         if (!confirmed) return;
@@ -210,29 +351,71 @@ function Readings() {
     return (
         <section className="readings-page">
 
+            {/* Page heading */}
             <div className="dashboard-heading">
                 <div>
                     <h1>Glucose readings</h1>
 
                     <p className="muted-text">
-                        Record and manage your daily glucose measurements.
+                        Record and manage your daily
+                        glucose measurements.
                     </p>
                 </div>
             </div>
 
-            {/* Date selector */}
+            {/* Date selector and filter */}
             <div className="card dashboard-date-bar">
 
                 <div>
-                    <h3>Selected date</h3>
+                    <h3>
+                        {showAllDates
+                            ? "All readings"
+                            : "Selected date"}
+                    </h3>
 
                     <p className="muted-text">
-                        {formatDisplayDate(selectedDate)}
+                        {showAllDates
+                            ? "Viewing your complete glucose history"
+                            : formatDisplayDate(selectedDate)}
                     </p>
                 </div>
 
                 <div className="dashboard-date-actions">
 
+                    {/* Date filter toggle */}
+                    <div className="reading-filter-toggle">
+
+                        <button
+                            type="button"
+                            className={
+                                showAllDates ? "active" : ""
+                            }
+                            aria-pressed={showAllDates}
+                            disabled={busy}
+                            onClick={() =>
+                                handleFilterChange(true)
+                            }
+                        >
+                            All Dates
+                        </button>
+
+                        <button
+                            type="button"
+                            className={
+                                !showAllDates ? "active" : ""
+                            }
+                            aria-pressed={!showAllDates}
+                            disabled={busy}
+                            onClick={() =>
+                                handleFilterChange(false)
+                            }
+                        >
+                            Selected Date
+                        </button>
+
+                    </div>
+
+                    {/* Date input */}
                     <input
                         type="date"
                         aria-label="Select reading date"
@@ -245,9 +428,10 @@ function Readings() {
                                 );
                             }
                         }}
-                        disabled={busy}
+                        disabled={busy || showAllDates}
                     />
 
+                    {/* Today button */}
                     <button
                         type="button"
                         className="btn btn-secondary"
@@ -259,6 +443,7 @@ function Readings() {
                         Today
                     </button>
 
+                    {/* Refresh button */}
                     <button
                         type="button"
                         className="btn btn-secondary"
@@ -325,11 +510,27 @@ function Readings() {
             {!loading && !error && (
                 <div className="readings-layout">
 
+                    {/* Reading form */}
                     <div id="reading-form-section">
+
+                        {showAllDates && (
+                            <p
+                                className="muted-text"
+                                style={{
+                                    marginBottom: "12px"
+                                }}
+                            >
+                                Recording readings for{" "}
+                                {formatDisplayDate(selectedDate)}.
+                                Switch to Selected Date to
+                                choose another day.
+                            </p>
+                        )}
+
                         <ReadingForm
                             key={`${selectedDate}-${editingReading?.id || "new"}-${refreshKey}`}
                             selectedDate={selectedDate}
-                            readings={readings}
+                            readings={dailyReadings}
                             editingReading={editingReading}
                             onSubmit={handleSave}
                             onCancel={() =>
@@ -339,12 +540,44 @@ function Readings() {
                         />
                     </div>
 
-                    <ReadingsTable
-                        readings={readings}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                        busy={busy}
-                    />
+                    {/* Readings table and pagination */}
+                    <div style={{ minWidth: 0 }}>
+
+                        {showAllDates && (
+                            <p
+                                className="muted-text"
+                                style={{
+                                    marginBottom: "12px"
+                                }}
+                            >
+                                Select Edit on a reading to
+                                open its date, then select
+                                Edit again to modify it.
+                            </p>
+                        )}
+
+                        <ReadingsTable
+                            readings={readings}
+                            onEdit={handleEdit}
+                            onDelete={handleDelete}
+                            busy={busy}
+                        />
+
+                        {/* Pagination controls */}
+                        {pagination && (
+                            <Pagination
+                                pagination={pagination}
+                                onPageChange={
+                                    handlePageChange
+                                }
+                                onLimitChange={
+                                    handleLimitChange
+                                }
+                                loading={busy}
+                            />
+                        )}
+
+                    </div>
 
                 </div>
             )}

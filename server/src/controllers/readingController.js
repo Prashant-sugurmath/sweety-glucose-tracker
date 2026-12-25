@@ -84,39 +84,119 @@ async function createReading(req, res, next) {
 }
 
 // READ all personal readings
-async function getReadings(req, res, next) {
+const getReadings = async (req, res, next) => {
     try {
         const userId = req.user.id;
         const { date } = req.query;
 
-        let query = `
-            SELECT ${READING_COLUMNS}
-            FROM readings
-            WHERE user_id = $1
-        `;
+        const page = Number(req.query.page ?? 1);
+        const limit = Number(req.query.limit ?? 10);
 
-        const params = [userId];
-
-        if (date !== undefined) {
-            query += " AND reading_date = $2";
-            params.push(date);
+        // Validate pagination parameters.
+        if (
+            !Number.isSafeInteger(page) ||
+            page < 1 ||
+            !Number.isSafeInteger(limit) ||
+            limit < 1 ||
+            limit > 100
+        ) {
+            return res.status(400).json({
+                message:
+                    "Page must be a positive integer and " +
+                    "limit must be between 1 and 100."
+            });
         }
 
-        query += `
-            ORDER BY reading_date DESC, ${SLOT_ORDER} ASC
-        `;
+        const offset = (page - 1) * limit;
 
-        const result = await pool.query(query, params);
+        if (!Number.isSafeInteger(offset)) {
+            return res.status(400).json({
+                message: "Invalid page number."
+            });
+        }
+
+        // Always restrict readings to the logged-in user.
+        let whereClause = "WHERE user_id = $1";
+
+        const values = [userId];
+
+        // Preserve existing date filtering.
+        if (date) {
+            values.push(date);
+
+            whereClause +=
+                ` AND reading_date = $${values.length}::date`;
+        }
+
+        // Query 1: Count all matching readings.
+        const countResult = await pool.query(
+            `SELECT COUNT(*)::int AS total
+             FROM readings
+             ${whereClause}`,
+            values
+        );
+
+        const totalRecords = countResult.rows[0].total;
+
+        const totalPages = Math.ceil(
+            totalRecords / limit
+        );
+
+        // Query 2: Fetch only the requested page.
+        const readingValues = [
+            ...values,
+            limit,
+            offset
+        ];
+
+        const limitPosition = values.length + 1;
+        const offsetPosition = values.length + 2;
+
+        const result = await pool.query(
+            `SELECT
+                id,
+                user_id,
+                reading_date::text AS reading_date,
+                time_slot,
+                glucose_value,
+                created_at,
+                updated_at
+             FROM readings
+             ${whereClause}
+             ORDER BY
+                reading_date DESC,
+                CASE time_slot
+                    WHEN 'morning' THEN 1
+                    WHEN 'after_breakfast' THEN 2
+                    WHEN 'after_lunch' THEN 3
+                    WHEN 'after_dinner' THEN 4
+                    ELSE 5
+                END,
+                id DESC
+             LIMIT $${limitPosition}
+             OFFSET $${offsetPosition}`,
+            readingValues
+        );
 
         return res.status(200).json({
             count: result.rows.length,
-            readings: result.rows
+            readings: result.rows,
+
+            pagination: {
+                currentPage: page,
+                limit,
+                totalRecords,
+                totalPages,
+                hasNextPage: page < totalPages,
+                hasPreviousPage:
+                    page > 1 && totalPages > 0
+            }
         });
 
     } catch (error) {
         next(error);
     }
-}
+};
 
 // READ a single reading
 async function getReadingById(req, res, next) {
